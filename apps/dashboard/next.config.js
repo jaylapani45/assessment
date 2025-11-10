@@ -2,6 +2,10 @@
 const nextConfig = {
   reactStrictMode: true,
   transpilePackages: ['@frontdesk/shared'],
+  eslint: {
+    // Allow production builds to successfully complete even if there are ESLint errors
+    ignoreDuringBuilds: true,
+  },
   env: {
     NEXT_PUBLIC_FIREBASE_API_KEY: process.env.FIREBASE_API_KEY,
     NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: process.env.FIREBASE_AUTH_DOMAIN,

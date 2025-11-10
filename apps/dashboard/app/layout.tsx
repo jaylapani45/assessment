@@ -26,6 +26,20 @@ export default function RootLayout({
               <p className="text-sm text-gray-600 mt-1">
                 Manage customer support escalations and AI knowledge base
               </p>
+              <nav className="mt-4 flex gap-4">
+                <a
+                  href="/"
+                  className="text-sm font-medium text-primary-600 hover:text-primary-700 transition-colors"
+                >
+                  Help Requests
+                </a>
+                <a
+                  href="/knowledge-base"
+                  className="text-sm font-medium text-primary-600 hover:text-primary-700 transition-colors"
+                >
+                  Knowledge Base
+                </a>
+              </nav>
             </div>
           </header>
           <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">{children}</main>

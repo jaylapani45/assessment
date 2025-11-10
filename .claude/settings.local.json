@@ -5,7 +5,22 @@
       "Bash(mkdir:*)",
       "Bash(git add:*)",
       "Bash(git commit:*)",
-      "Bash(npx create-next-app:*)"
+      "Bash(npx create-next-app:*)",
+      "Bash(node --version)",
+      "Bash(npm --version:*)",
+      "Bash(npm install)",
+      "Bash(npm install:*)",
+      "Bash(npm run build:*)",
+      "Bash(npm run dev:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx next build)",
+      "Bash(npm test)",
+      "Bash(dir:*)",
+      "Bash(findstr:*)",
+      "Bash(node test-voice-simple.js:*)",
+      "Bash(node test-voice-real.js:*)",
+      "Bash(node test-kb-simple.js:*)",
+      "Bash(node test-kb-flow.js:*)"
     ],
     "deny": [],
     "ask": []

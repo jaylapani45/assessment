@@ -16,7 +16,7 @@ export class LiveKitHandler {
    * @param participantName - Name/ID of the participant
    * @returns JWT access token for LiveKit
    */
-  generateAccessToken(roomName: string, participantName: string): string {
+  async generateAccessToken(roomName: string, participantName: string): Promise<string> {
     try {
       const token = new AccessToken(config.livekit.apiKey, config.livekit.apiSecret, {
         identity: participantName,
@@ -29,7 +29,7 @@ export class LiveKitHandler {
         canSubscribe: true,
       });
 
-      const jwt = token.toJwt();
+      const jwt = await token.toJwt();
 
       logger.info('Generated LiveKit access token', {
         roomName,
@@ -127,7 +127,7 @@ export class LiveKitHandler {
       const participantName = customerId || `guest-${timestamp}`;
 
       // Generate access token
-      const token = this.generateAccessToken(roomName, participantName);
+      const token = await this.generateAccessToken(roomName, participantName);
 
       logger.info('Created LiveKit room', {
         roomName,

@@ -101,29 +101,35 @@ The dashboard will be available at `http://localhost:3000`
 ### Workflow
 
 1. **Customer Interaction**
-   - Customer connects to LiveKit voice room
+   - Customer connects to LiveKit voice room (or simulated via API)
    - Voice is transcribed to text
-   - Voice agent processes the question
+   - Voice agent processes the question using Bella's Beauty Salon context
 
 2. **AI Decision Making**
    - Agent checks knowledge base for existing answers
-   - If no match, uses OpenAI to reason about the question
+   - If no match, uses OpenAI with salon business context
    - Determines confidence level and escalation need
 
 3. **Escalation (if needed)**
    - Creates help request in Firestore
-   - Notifies supervisor via dashboard in real-time
+   - Simulates SMS notification to supervisor (visible in console)
    - Informs customer that help is on the way
 
 4. **Supervisor Response**
-   - Supervisor views request in dashboard
+   - Supervisor views request in dashboard (real-time updates)
    - Provides answer through web interface
-   - Answer is saved to Firestore
+   - Answer is saved to Firestore with status tracking
 
-5. **Learning**
-   - Supervisor's answer is added to knowledge base
-   - Future similar questions are answered automatically
-   - System improves over time
+5. **Customer Follow-up**
+   - System detects supervisor's answer
+   - Simulates SMS notification to customer (visible in console)
+   - Updates conversation state
+
+6. **Learning & Timeout**
+   - Supervisor's answer automatically added to knowledge base
+   - Future similar questions answered automatically
+   - Requests older than 30 minutes auto-resolved (checked every 5 minutes)
+   - System continuously improves over time
 
 ### Voice Agent Flow
 
@@ -233,11 +239,38 @@ All services implement comprehensive error handling:
 
 The system implements a continuous learning loop:
 
-1. **Initial State**: Minimal knowledge base
+1. **Initial State**: Minimal knowledge base with salon information
 2. **Escalation**: Unknown questions go to supervisors
-3. **Learning**: Supervisor answers added to KB
+3. **Learning**: Supervisor answers automatically added to KB
 4. **Improvement**: Future similar questions answered automatically
 5. **Usage Tracking**: Frequently used answers get higher confidence
+6. **Knowledge Base UI**: View all learned answers at `/knowledge-base`
+
+### Dashboard Features
+
+**Help Requests View** (`/`)
+- Real-time pending request updates
+- Priority-coded requests (low/medium/high/urgent)
+- Answer interface with context
+- History tab showing resolved requests
+- Stats: pending, in-progress, and total counts
+
+**Knowledge Base View** (`/knowledge-base`)
+- View all learned answers
+- Usage statistics per entry
+- Confidence scores
+- Keywords and categories
+- Creation and last-used timestamps
+
+### Timeout Handling
+
+Requests follow a complete lifecycle:
+- **Pending** → Supervisor notified
+- **In Progress** → Supervisor working on it
+- **Answered** → Supervisor provided answer
+- **Resolved** → Auto-resolved after 30 minutes or manually closed
+
+Automated timeout checker runs every 5 minutes to mark stale requests.
 
 ## 📊 Monitoring & Logging
 
@@ -255,6 +288,42 @@ Logs include:
 - Context (service, function)
 - Structured metadata
 - Error stack traces
+
+## 💬 Simulated Notifications
+
+During operation, the system outputs clearly visible console notifications to demonstrate the workflow:
+
+1. **📱 Supervisor Notification** - When a question is escalated
+   - Shows priority, question, and session ID
+   - Simulates SMS to supervisor
+
+2. **💬 Customer Notification** - When supervisor provides an answer
+   - Shows the answer and who provided it
+   - Simulates SMS follow-up to customer
+
+3. **🧠 Knowledge Base Update** - When learning occurs
+   - Shows new entry details
+   - Displays confidence score
+
+These make the human-in-the-loop workflow visible during demos without requiring actual SMS/Twilio integration.
+
+## 🏢 Business Context
+
+The AI is configured as a receptionist for **Bella's Beauty Salon**:
+
+**Business Details:**
+- Hours: Monday-Saturday 9 AM - 7 PM (Closed Sunday)
+- Location: 123 Main Street, Downtown
+- Phone: (555) 123-4567
+- Online: bella-salon.com
+
+**Services:**
+- Haircuts (Women $50, Men $35)
+- Hair Coloring ($100-$150)
+- Nails (Manicure $30, Gel $50)
+- Spa (Facial $75, Pedicure $40)
+
+The AI can answer questions about hours, pricing, services, and bookings. Questions it can't confidently answer escalate to supervisors.
 
 ## 🚢 Production Considerations
 

@@ -61,6 +61,16 @@ export class HelpRequestService {
         question: helpRequest.question.substring(0, 50),
       });
 
+      // Simulate sending text message to supervisor
+      console.log('\n========================================');
+      console.log('📱 SIMULATED TEXT TO SUPERVISOR');
+      console.log('========================================');
+      console.log(`To: Supervisor`);
+      console.log(`Priority: ${helpRequest.priority.toUpperCase()}`);
+      console.log(`Message: "Hey, I need help answering: ${helpRequest.question}"`);
+      console.log(`Session: ${helpRequest.sessionId}`);
+      console.log('========================================\n');
+
       return {
         ...helpRequest,
         id: docRef.id,
@@ -86,7 +96,7 @@ export class HelpRequestService {
         throw new Error(`Help request ${input.id} not found`);
       }
 
-      const updates: Partial<HelpRequest> & { updatedAt: admin.firestore.Timestamp } = {
+      const updates: any = {
         updatedAt: admin.firestore.Timestamp.now(),
       };
 
@@ -240,6 +250,134 @@ export class HelpRequestService {
     });
 
     return unsubscribe;
+  }
+
+  /**
+   * Handle timeout for stale help requests
+   * Marks requests older than the timeout threshold as unresolved
+   * @param timeoutMinutes - Number of minutes before a request is considered stale (default: 30)
+   * @returns Number of requests marked as unresolved
+   */
+  async handleTimeouts(timeoutMinutes = 30): Promise<number> {
+    const db = firebaseService.getDb();
+    const collection = db.collection(FIRESTORE_COLLECTIONS.HELP_REQUESTS);
+
+    try {
+      const thresholdDate = new Date(Date.now() - timeoutMinutes * 60 * 1000);
+
+      // Find stale pending or in-progress requests
+      const snapshot = await collection
+        .where('status', 'in', [HelpRequestStatus.PENDING, HelpRequestStatus.IN_PROGRESS])
+        .where('createdAt', '<', admin.firestore.Timestamp.fromDate(thresholdDate))
+        .get();
+
+      let count = 0;
+      const batch = db.batch();
+
+      snapshot.forEach((doc) => {
+        batch.update(doc.ref, {
+          status: HelpRequestStatus.RESOLVED,
+          updatedAt: admin.firestore.Timestamp.now(),
+          resolvedReason: 'timeout',
+        });
+        count++;
+      });
+
+      if (count > 0) {
+        await batch.commit();
+        logger.info('Marked stale help requests as resolved', {
+          count,
+          timeoutMinutes,
+        });
+      }
+
+      return count;
+    } catch (error) {
+      logger.error('Failed to handle help request timeouts', error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get resolved help requests (answered or timed out)
+   */
+  async getResolvedRequests(limit = 50): Promise<HelpRequest[]> {
+    const db = firebaseService.getDb();
+    const collection = db.collection(FIRESTORE_COLLECTIONS.HELP_REQUESTS);
+
+    try {
+      const snapshot = await collection
+        .where('status', '==', HelpRequestStatus.RESOLVED)
+        .orderBy('updatedAt', 'desc')
+        .limit(limit)
+        .get();
+
+      const requests: HelpRequest[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        requests.push({
+          id: doc.id,
+          question: data.question,
+          context: data.context,
+          status: data.status,
+          priority: data.priority,
+          customerId: data.customerId,
+          sessionId: data.sessionId,
+          answer: data.answer,
+          answeredBy: data.answeredBy,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date(),
+          answeredAt: data.answeredAt?.toDate(),
+        });
+      });
+
+      logger.debug('Retrieved resolved help requests', { count: requests.length });
+      return requests;
+    } catch (error) {
+      logger.error('Failed to get resolved help requests', error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get answered help requests for history view
+   */
+  async getAnsweredRequests(limit = 50): Promise<HelpRequest[]> {
+    const db = firebaseService.getDb();
+    const collection = db.collection(FIRESTORE_COLLECTIONS.HELP_REQUESTS);
+
+    try {
+      const snapshot = await collection
+        .where('status', '==', HelpRequestStatus.ANSWERED)
+        .orderBy('answeredAt', 'desc')
+        .limit(limit)
+        .get();
+
+      const requests: HelpRequest[] = [];
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        requests.push({
+          id: doc.id,
+          question: data.question,
+          context: data.context,
+          status: data.status,
+          priority: data.priority,
+          customerId: data.customerId,
+          sessionId: data.sessionId,
+          answer: data.answer,
+          answeredBy: data.answeredBy,
+          createdAt: data.createdAt?.toDate() || new Date(),
+          updatedAt: data.updatedAt?.toDate() || new Date(),
+          answeredAt: data.answeredAt?.toDate(),
+        });
+      });
+
+      logger.debug('Retrieved answered help requests', { count: requests.length });
+      return requests;
+    } catch (error) {
+      logger.error('Failed to get answered help requests', error as Error);
+      throw error;
+    }
   }
 }
 

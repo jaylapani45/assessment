@@ -2,17 +2,22 @@
 
 import { useEffect, useState } from 'react';
 import { HelpRequest, HelpRequestStatus } from '@frontdesk/shared';
-import { subscribeToPendingHelpRequests, answerHelpRequest } from '@/lib/help-requests';
+import { subscribeToPendingHelpRequests, answerHelpRequest, getHistoricalRequests } from '@/lib/help-requests';
 import { HelpRequestCard } from '@/components/HelpRequestCard';
+
+type ViewMode = 'pending' | 'history';
 
 /**
  * Main dashboard page for supervisors to view and answer help requests
  */
 export default function DashboardPage() {
   const [helpRequests, setHelpRequests] = useState<HelpRequest[]>([]);
+  const [historicalRequests, setHistoricalRequests] = useState<HelpRequest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<ViewMode>('pending');
 
+  // Subscribe to pending requests
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
 
@@ -34,6 +39,23 @@ export default function DashboardPage() {
       }
     };
   }, []);
+
+  // Load historical requests when switching to history view
+  useEffect(() => {
+    if (viewMode === 'history') {
+      setIsLoading(true);
+      getHistoricalRequests()
+        .then((requests) => {
+          setHistoricalRequests(requests);
+          setIsLoading(false);
+        })
+        .catch((err) => {
+          console.error('Failed to load historical requests:', err);
+          setError('Failed to load historical requests.');
+          setIsLoading(false);
+        });
+    }
+  }, [viewMode]);
 
   const handleAnswer = async (
     requestId: string,
@@ -70,6 +92,8 @@ export default function DashboardPage() {
     (req) => req.status === HelpRequestStatus.IN_PROGRESS
   );
 
+  const currentRequests = viewMode === 'pending' ? helpRequests : historicalRequests;
+
   return (
     <div className="space-y-8">
       {/* Stats Section */}
@@ -83,18 +107,58 @@ export default function DashboardPage() {
           <p className="text-3xl font-bold text-gray-900 mt-2">{inProgressRequests.length}</p>
         </div>
         <div className="bg-white rounded-lg shadow p-6 border border-gray-200">
-          <h3 className="text-gray-600 text-sm font-medium">Total Active</h3>
-          <p className="text-3xl font-bold text-gray-900 mt-2">{helpRequests.length}</p>
+          <h3 className="text-gray-600 text-sm font-medium">
+            {viewMode === 'pending' ? 'Total Active' : 'Historical'}
+          </h3>
+          <p className="text-3xl font-bold text-gray-900 mt-2">
+            {viewMode === 'pending' ? helpRequests.length : historicalRequests.length}
+          </p>
         </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="border-b border-gray-200">
+        <nav className="-mb-px flex space-x-8">
+          <button
+            onClick={() => setViewMode('pending')}
+            className={`${
+              viewMode === 'pending'
+                ? 'border-primary-600 text-primary-600'
+                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+            } whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium transition-colors`}
+          >
+            Pending Requests
+            {helpRequests.length > 0 && (
+              <span className="ml-2 bg-primary-100 text-primary-600 py-0.5 px-2.5 rounded-full text-xs font-medium">
+                {helpRequests.length}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setViewMode('history')}
+            className={`${
+              viewMode === 'history'
+                ? 'border-primary-600 text-primary-600'
+                : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
+            } whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium transition-colors`}
+          >
+            History
+            {historicalRequests.length > 0 && (
+              <span className="ml-2 bg-gray-100 text-gray-600 py-0.5 px-2.5 rounded-full text-xs font-medium">
+                {historicalRequests.length}
+              </span>
+            )}
+          </button>
+        </nav>
       </div>
 
       {/* Help Requests Section */}
       <div>
         <h2 className="text-xl font-bold text-gray-900 mb-4">
-          Help Requests Awaiting Response
+          {viewMode === 'pending' ? 'Help Requests Awaiting Response' : 'Historical Requests'}
         </h2>
 
-        {helpRequests.length === 0 ? (
+        {currentRequests.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-12 text-center border border-gray-200">
             <svg
               className="mx-auto h-12 w-12 text-gray-400"
@@ -110,15 +174,24 @@ export default function DashboardPage() {
                 d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
               />
             </svg>
-            <h3 className="mt-2 text-sm font-medium text-gray-900">No pending requests</h3>
+            <h3 className="mt-2 text-sm font-medium text-gray-900">
+              {viewMode === 'pending' ? 'No pending requests' : 'No historical requests'}
+            </h3>
             <p className="mt-1 text-sm text-gray-500">
-              All help requests have been answered. Great job!
+              {viewMode === 'pending'
+                ? 'All help requests have been answered. Great job!'
+                : 'No requests have been resolved yet.'}
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {helpRequests.map((request) => (
-              <HelpRequestCard key={request.id} request={request} onAnswer={handleAnswer} />
+            {currentRequests.map((request) => (
+              <HelpRequestCard
+                key={request.id}
+                request={request}
+                onAnswer={handleAnswer}
+                isHistorical={viewMode === 'history'}
+              />
             ))}
           </div>
         )}

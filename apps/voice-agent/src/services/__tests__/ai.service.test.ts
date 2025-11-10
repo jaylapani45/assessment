@@ -1,15 +1,34 @@
-import { aiService } from '../ai.service';
-import { knowledgeBaseService } from '../knowledge-base.service';
-import { Priority, APP_CONFIG } from '@frontdesk/shared';
 import OpenAI from 'openai';
+import { knowledgeBaseService } from '../knowledge-base.service';
+import { Priority } from '@frontdesk/shared';
+
+// Defer requiring aiService until we have a fresh OpenAI mock instance per test
+let aiService: any;
 
 // Mock dependencies
 jest.mock('../knowledge-base.service');
-jest.mock('openai');
+jest.mock('openai', () => {
+  return {
+    __esModule: true,
+    default: jest.fn().mockImplementation(() => ({
+      chat: {
+        completions: {
+          create: jest.fn(),
+        },
+      },
+    })),
+  };
+});
 
 describe('AIService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    // Ensure a fresh OpenAI mock instance per test
+    (OpenAI as any).mockClear && (OpenAI as any).mockClear();
+    // Re-require aiService after clearing so it constructs with new mocked OpenAI
+    jest.isolateModules(() => {
+      aiService = require('../ai.service').aiService;
+    });
   });
 
   describe('processQuestion', () => {
@@ -29,7 +48,7 @@ describe('AIService', () => {
       (knowledgeBaseService.search as jest.Mock).mockResolvedValue([mockKBEntry]);
       (knowledgeBaseService.recordUsage as jest.Mock).mockResolvedValue(undefined);
 
-      const result = await aiService.processQuestion(mockQuestion);
+  const result = await aiService.processQuestion(mockQuestion);
 
       expect(result.canAnswer).toBe(true);
       expect(result.answer).toBe(mockKBEntry.answer);
@@ -55,9 +74,8 @@ REASONING: This requires specific policy knowledge`,
         ],
       };
 
-      (OpenAI.prototype.chat.completions.create as jest.Mock).mockResolvedValue(
-        mockOpenAIResponse
-      );
+  const openaiInstance: any = (OpenAI as any).mock.results[(OpenAI as any).mock.results.length - 1].value;
+      openaiInstance.chat.completions.create.mockResolvedValue(mockOpenAIResponse);
 
       const result = await aiService.processQuestion('Can I get a refund?');
 
@@ -68,9 +86,8 @@ REASONING: This requires specific policy knowledge`,
 
     it('should handle AI service errors gracefully', async () => {
       (knowledgeBaseService.search as jest.Mock).mockResolvedValue([]);
-      (OpenAI.prototype.chat.completions.create as jest.Mock).mockRejectedValue(
-        new Error('OpenAI API error')
-      );
+  const openaiInstance: any = (OpenAI as any).mock.results[(OpenAI as any).mock.results.length - 1].value;
+      openaiInstance.chat.completions.create.mockRejectedValue(new Error('OpenAI API error'));
 
       const result = await aiService.processQuestion('Test question');
 

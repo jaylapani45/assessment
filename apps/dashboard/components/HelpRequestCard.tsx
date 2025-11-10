@@ -8,12 +8,13 @@ import clsx from 'clsx';
 interface HelpRequestCardProps {
   request: HelpRequest;
   onAnswer: (requestId: string, answer: string, answeredBy: string) => Promise<void>;
+  isHistorical?: boolean;
 }
 
 /**
  * Card component displaying a single help request with answer interface
  */
-export function HelpRequestCard({ request, onAnswer }: HelpRequestCardProps) {
+export function HelpRequestCard({ request, onAnswer, isHistorical = false }: HelpRequestCardProps) {
   const [isAnswering, setIsAnswering] = useState(false);
   const [answer, setAnswer] = useState('');
   const [supervisorName, setSupervisorName] = useState('');
@@ -82,7 +83,30 @@ export function HelpRequestCard({ request, onAnswer }: HelpRequestCardProps) {
         </div>
       )}
 
-      {!isAnswering ? (
+      {isHistorical ? (
+        <div className="space-y-3">
+          <div className="p-3 bg-green-50 rounded-md border border-green-200">
+            <div className="flex items-center justify-between mb-2">
+              <h4 className="text-xs font-semibold text-green-800">Answer:</h4>
+              <span className="text-xs text-green-700">
+                {request.status === 'answered' ? 'Answered' : 'Resolved'}
+              </span>
+            </div>
+            {request.answer ? (
+              <>
+                <p className="text-sm text-green-900 mb-2">{request.answer}</p>
+                {request.answeredBy && (
+                  <p className="text-xs text-green-700">
+                    Answered by: <span className="font-medium">{request.answeredBy}</span>
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-gray-600 italic">No answer provided (timeout)</p>
+            )}
+          </div>
+        </div>
+      ) : !isAnswering ? (
         <button
           onClick={() => setIsAnswering(true)}
           className="w-full bg-primary-600 text-white py-2 px-4 rounded-md hover:bg-primary-700 transition-colors font-medium"

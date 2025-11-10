@@ -4,7 +4,7 @@
 
 export const APP_CONFIG = {
   /** Minimum confidence score to use a KB answer without escalation */
-  MIN_CONFIDENCE_THRESHOLD: 0.75,
+  MIN_CONFIDENCE_THRESHOLD: 0.6,
 
   /** Maximum time (ms) to wait for AI response before timeout */
   AI_RESPONSE_TIMEOUT: 10000,

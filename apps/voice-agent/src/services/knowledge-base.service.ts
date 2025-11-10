@@ -40,12 +40,11 @@ export class KnowledgeBaseService {
       const queryLower = input.query.toLowerCase();
       const keywords = this.extractKeywords(queryLower);
 
-      // Fetch all KB entries (in production, use vector search or better indexing)
+      // Simplified query to avoid composite index requirement
+      // We'll fetch more entries and filter/sort in memory
       const snapshot = await collection
         .where('confidence', '>=', input.minConfidence || APP_CONFIG.MIN_CONFIDENCE_THRESHOLD)
-        .orderBy('confidence', 'desc')
-        .orderBy('usageCount', 'desc')
-        .limit(input.limit || 5)
+        .limit(50) // Fetch more entries to filter through
         .get();
 
       const entries: KnowledgeBaseEntry[] = [];
@@ -66,26 +65,40 @@ export class KnowledgeBaseService {
           lastUsedAt: data.lastUsedAt?.toDate(),
         };
 
-        // Simple keyword matching score
+        // Calculate match score
         const matchScore = this.calculateMatchScore(keywords, entry.keywords);
-        if (matchScore > 0) {
-          entries.push(entry);
-        }
+
+        // Include entry with match score (even if 0, we'll filter later)
+        entries.push({
+          ...entry,
+          matchScore, // Temporarily add for sorting
+        } as any);
       });
 
-      // Sort by match score and confidence
-      entries.sort((a, b) => {
-        const scoreA = this.calculateMatchScore(keywords, a.keywords) * a.confidence;
-        const scoreB = this.calculateMatchScore(keywords, b.keywords) * b.confidence;
+      // Sort by match score * confidence * (1 + usageCount/10)
+      // This prioritizes: good keyword match, high confidence, and frequently used entries
+      entries.sort((a: any, b: any) => {
+        const scoreA = (a.matchScore || 0.1) * a.confidence * (1 + a.usageCount / 10);
+        const scoreB = (b.matchScore || 0.1) * b.confidence * (1 + b.usageCount / 10);
         return scoreB - scoreA;
       });
 
+      // Remove the temporary matchScore field and filter to only meaningful matches
+      const filteredEntries = entries
+        .filter((e: any) => (e.matchScore || 0) >= 0.15) // At least 15% keyword match
+        .map((e: any) => {
+          const { matchScore, ...entry } = e;
+          return entry as KnowledgeBaseEntry;
+        });
+
       logger.info('Knowledge base search completed', {
         query: input.query,
-        resultsCount: entries.length,
+        totalEntries: entries.length,
+        matchedEntries: filteredEntries.length,
+        keywords: keywords,
       });
 
-      return entries.slice(0, input.limit || 5);
+      return filteredEntries.slice(0, input.limit || 5);
     } catch (error) {
       logger.error('Failed to search knowledge base', error as Error, { query: input.query });
       throw error;

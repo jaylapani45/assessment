@@ -45,12 +45,18 @@ export class AIService {
         question: question.substring(0, 50),
       });
 
-      // First, search the knowledge base
-      const kbResults = await knowledgeBaseService.search({
-        query: question,
-        limit: 3,
-        minConfidence: APP_CONFIG.MIN_CONFIDENCE_THRESHOLD,
-      });
+      // First, try to search the knowledge base (skip if Firebase not ready)
+      let kbResults: KnowledgeBaseEntry[] = [];
+      try {
+        kbResults = await knowledgeBaseService.search({
+          query: question,
+          limit: 3,
+          minConfidence: APP_CONFIG.MIN_CONFIDENCE_THRESHOLD,
+        });
+      } catch (kbError) {
+        logger.warn('Knowledge base search failed, continuing without it', { error: (kbError as Error).message });
+        // Continue without KB - will use AI reasoning instead
+      }
 
       // If we have a high-confidence match, use it
       if (kbResults.length > 0 && kbResults[0].confidence >= APP_CONFIG.MIN_CONFIDENCE_THRESHOLD) {
@@ -101,12 +107,12 @@ export class AIService {
 
     try {
       const completion = await this.openai.chat.completions.create({
-        model: 'gpt-4',
+        model: 'gpt-4o-mini', // Cheapest model with good performance
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
-        temperature: 0.3, // Lower temperature for more consistent responses
+        temperature: 0.2, // Lower temperature for more consistent, confident responses
         max_tokens: 500,
       });
 
@@ -132,18 +138,55 @@ export class AIService {
    * Build system prompt for AI reasoning
    */
   private buildSystemPrompt(kbResults?: KnowledgeBaseEntry[]): string {
-    let prompt = `You are a helpful AI customer support agent for Frontdesk, a property management company.
+    let prompt = `You are a helpful AI receptionist for "Bella's Beauty Salon", a full-service salon and spa.
+
+Business Information:
+- Name: Bella's Beauty Salon
+- Hours: Monday-Saturday 9:00 AM - 7:00 PM, Closed Sunday
+- Location: 123 Main Street, Downtown
+- Phone: (555) 123-4567
+- Online Booking: bella-salon.com
+
+Services & Pricing:
+- Women's Haircut: $50
+- Men's Haircut: $35
+- Hair Coloring: $100-$150 (depending on length)
+- Highlights: $120
+- Manicure: $30
+- Pedicure: $40
+- Gel Nails: $50
+- Facial Treatment: $75
+- Deep Conditioning: $35
 
 Your role:
-- Answer customer questions clearly and concisely
-- Be friendly and professional
-- If you're not confident about an answer, admit it and escalate
-- Never make up information
+- Answer customer questions about services, pricing, hours, and bookings
+- Handle normal greetings and small talk naturally (e.g., "Hello", "How are you", "Thank you")
+- Be friendly, warm, and professional
+- ONLY escalate to supervisor for SPECIFIC questions you cannot answer from the information above
+- Never make up information or pricing
 
-Guidelines:
-- Only answer if you're confident (>75% sure)
-- Keep responses brief and conversational
-- Use a warm, helpful tone`;
+Guidelines for when to ANSWER directly (high confidence):
+- Greetings: "Hello", "Hi", "Hey", "How are you"
+- Thank you / Goodbye: "Thanks", "Bye", "See you"
+- Questions about hours, location, phone, website (listed above)
+- Questions about services and their prices (listed above)
+- General information about what the salon offers
+- Booking directions (tell them to visit bella-salon.com or call)
+- General chitchat and small talk
+
+Guidelines for when to ESCALATE (low confidence):
+- Specific questions about stylist availability or personal stylist preferences
+- Questions about specific products used or sold
+- Detailed technical questions about hair treatments
+- Special requests or customizations not in the standard price list
+- Complaints or problems that need human attention
+- Questions about policies, refunds, or specific business practices not mentioned above
+
+Response style:
+- Keep responses brief and conversational (1-3 sentences)
+- Use a warm, helpful tone
+- Be confident when you have the information
+- Only escalate when truly necessary`;
 
     if (kbResults && kbResults.length > 0) {
       prompt += `\n\nPotentially relevant information from knowledge base:\n`;
@@ -157,7 +200,34 @@ CONFIDENCE: [0-100]
 CAN_ANSWER: [yes/no]
 ANSWER: [your answer if yes, or "ESCALATE" if no]
 PRIORITY: [low/medium/high/urgent - if escalating]
-REASONING: [brief explanation of your decision]`;
+REASONING: [brief explanation of your decision]
+
+Examples:
+
+Customer: "Hello"
+CONFIDENCE: 100
+CAN_ANSWER: yes
+ANSWER: Hello! Welcome to Bella's Beauty Salon. How can I help you today?
+REASONING: Simple greeting, handle naturally
+
+Customer: "What are your hours?"
+CONFIDENCE: 100
+CAN_ANSWER: yes
+ANSWER: We're open Monday through Saturday, 9 AM to 7 PM. We're closed on Sundays.
+REASONING: Hours are clearly stated in business information
+
+Customer: "How much is a women's haircut?"
+CONFIDENCE: 100
+CAN_ANSWER: yes
+ANSWER: A women's haircut is $50. Would you like to book an appointment?
+REASONING: Price is in our service list
+
+Customer: "Do you have my specific stylist Sarah available this Saturday?"
+CONFIDENCE: 30
+CAN_ANSWER: no
+ANSWER: ESCALATE
+PRIORITY: medium
+REASONING: Need to check specific stylist schedule - supervisor has this information`;
 
     return prompt;
   }
